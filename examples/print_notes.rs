@@ -1,17 +1,6 @@
-mod database;
-mod decoder;
-mod encryption;
-mod error;
-mod password;
-
-use crate::password::JoplinPasswordProvider;
-use database::{JoplinDatabase, JoplinNotebook};
-use error::JoplinError;
+use joplin_lite::{JoplinDatabase, JoplinError, JoplinNotebook, JoplinPasswordProvider};
 use std::collections::HashMap;
 use std::env;
-
-#[macro_use]
-extern crate log;
 
 fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
     fn print_internal<P: JoplinPasswordProvider>(

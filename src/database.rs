@@ -6,6 +6,7 @@ use crate::JoplinError;
 use crate::decoder::{DecodedJson, DecodedMd};
 use crate::password::{JoplinEnvPasswordProvider, JoplinPasswordProvider};
 pub use master_key::JoplinMasterKey;
+pub use note::JoplinNote;
 pub use notebook::JoplinNotebook;
 use std::collections::HashMap;
 use std::ffi::OsStr;

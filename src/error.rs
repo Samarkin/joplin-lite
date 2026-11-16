@@ -6,7 +6,7 @@ pub enum JoplinError {
     Decode(String),
     Encryption(String),
     Password(String),
-    Usage,
+    Usage, // TODO: Does not belong in the lib
 }
 
 impl Error for JoplinError {}
