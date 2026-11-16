@@ -56,7 +56,8 @@ impl JoplinPasswordProvider for ConsolePasswordProvider {
     }
 }
 
-fn main() -> Result<(), JoplinError> {
+#[tokio::main]
+async fn main() -> Result<(), JoplinError> {
     println!("Welcome to Joplin lite!");
 
     let mut args = env::args_os();
