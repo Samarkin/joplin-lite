@@ -1,6 +1,6 @@
 use crate::database::Cache;
 use crate::database::note::JoplinNote;
-use crate::decoder::{DecodedMd, DecodedMdBody, DecodedMdType};
+use crate::decoder::{DecodedMd, DecodedMdContents, DecodedMdType};
 use std::sync::Arc;
 
 pub struct JoplinNotebook {
@@ -15,16 +15,17 @@ impl JoplinNotebook {
             let mut notebooks = Vec::new();
             let mut notes = Vec::new();
             for c in cache.get_children(&Some(d.id.clone())) {
-                if let Some(note) = JoplinNote::from_md(c) {
+                // TODO: DO NOT UNWRAP HERE
+                if let Some(note) = JoplinNote::from_md(c).unwrap() {
                     notes.push(note);
                 }
                 if let Some(note) = JoplinNotebook::from_md(c, cache) {
                     notebooks.push(note);
                 }
             }
-            let title = match &d.body {
-                DecodedMdBody::Unencrypted(s) => s.clone(),
-                DecodedMdBody::Encrypted(_) => String::from("<ENCRYPTED>"),
+            let title = match &d.contents {
+                DecodedMdContents::Unencrypted(s) => s.clone(),
+                DecodedMdContents::Encrypted(_) => String::from("<ENCRYPTED>"),
             };
             Some(JoplinNotebook {
                 title,

@@ -11,13 +11,13 @@ pub enum DecodedMdType {
 }
 
 #[derive(Debug)]
-pub enum DecodedMdBody {
+pub enum DecodedMdContents {
     Unencrypted(String),
     Encrypted(String),
 }
 
 pub struct DecodedMd {
-    pub body: DecodedMdBody,
+    pub contents: DecodedMdContents,
     pub tp: DecodedMdType,
     pub id: String,
     pub parent_id: Option<String>,
@@ -113,7 +113,7 @@ impl DecodedMd {
             return Err(JoplinError::Decode(String::from("missing id")));
         };
 
-        let body = if encryption_applied {
+        let contents = if encryption_applied {
             let Some(encryption_cipher_text) = encryption_cipher_text else {
                 return Err(JoplinError::Decode(String::from(
                     "malformed encryption: missing cipher text",
@@ -124,13 +124,13 @@ impl DecodedMd {
                     "malformed encryption: unexpected body",
                 )));
             }
-            DecodedMdBody::Encrypted(encryption_cipher_text)
+            DecodedMdContents::Encrypted(encryption_cipher_text)
         } else {
-            DecodedMdBody::Unencrypted(body.join("\n"))
+            DecodedMdContents::Unencrypted(body.join("\n"))
         };
 
         Ok(DecodedMd {
-            body,
+            contents,
             id,
             parent_id,
             tp,
@@ -158,7 +158,7 @@ type_: 1",
         );
 
         let md = md.unwrap();
-        assert_matches!(md.body, DecodedMdBody::Unencrypted(s) if s == "Hello, world!\nThis is my note");
+        assert_matches!(md.contents, DecodedMdContents::Unencrypted(s) if s == "Hello, world!\nThis is my note");
     }
 
     #[test]
@@ -173,6 +173,6 @@ type_: 1",
         );
 
         let md = md.unwrap();
-        assert_matches!(md.body, DecodedMdBody::Encrypted(s) if s == "JED_ENCRYPTED_BYTES");
+        assert_matches!(md.contents, DecodedMdContents::Encrypted(s) if s == "JED_ENCRYPTED_BYTES");
     }
 }
