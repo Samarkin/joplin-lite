@@ -12,12 +12,12 @@ struct EncryptedData {
 }
 
 pub struct JoplinNote {
-    encrypted: Mutex<Option<EncryptedData>>,
+    encrypted: Mutex<Option<String>>,
     decrypted: OnceCell<String>,
 }
 
 impl JoplinNote {
-    fn from_encrypted(data: &str) -> Result<JoplinNote, JoplinError> {
+    fn parse_encrypted(data: &str) -> Result<EncryptedData, JoplinError> {
         if data.get(0..3) != Some("JED") {
             return Err(JoplinError::Encryption(String::from(
                 "malformed encryption header",
@@ -80,12 +80,9 @@ impl JoplinNote {
                 cipher_text.push(EncryptedStringV1::from_json(chunk_cipher_text)?);
                 cursor += chunk_length as usize;
             }
-            Ok(JoplinNote {
-                encrypted: Mutex::new(Some(EncryptedData {
-                    key_id,
-                    cipher_text,
-                })),
-                decrypted: OnceCell::new(),
+            Ok(EncryptedData {
+                key_id,
+                cipher_text,
             })
         } else {
             Err(JoplinError::Encryption(String::from(
@@ -94,22 +91,21 @@ impl JoplinNote {
         }
     }
 
-    fn from_decrypted(body: &str) -> JoplinNote {
-        JoplinNote {
-            encrypted: Mutex::new(None),
-            decrypted: OnceCell::from(String::from(body)),
-        }
-    }
-
-    pub(crate) fn from_md(d: &DecodedMd) -> Result<Option<Arc<JoplinNote>>, JoplinError> {
+    pub(crate) fn from_md(d: &DecodedMd) -> Option<Arc<JoplinNote>> {
         if d.tp == DecodedMdType::Note && d.deleted_time.is_none() {
             let note = match &d.contents {
-                DecodedMdContents::Unencrypted(s) => Self::from_decrypted(s),
-                DecodedMdContents::Encrypted(data) => Self::from_encrypted(data)?,
+                DecodedMdContents::Unencrypted(body) => JoplinNote {
+                    encrypted: Mutex::new(None),
+                    decrypted: OnceCell::from(String::from(body)),
+                },
+                DecodedMdContents::Encrypted(data) => JoplinNote {
+                    encrypted: Mutex::new(Some(String::from(data))),
+                    decrypted: OnceCell::new(),
+                },
             };
-            Ok(Some(Arc::new(note)))
+            Some(Arc::new(note))
         } else {
-            Ok(None)
+            None
         }
     }
 
@@ -139,7 +135,8 @@ impl JoplinNote {
         }
         // if decrypted is not set, encrypted must be
         let encrypted = encrypted_guard.as_ref().unwrap();
-        let decrypted = Self::decrypt(db, encrypted)?;
+        let encrypted = Self::parse_encrypted(encrypted)?;
+        let decrypted = Self::decrypt(db, &encrypted)?;
         *encrypted_guard = None; // encrypted data is not needed anymore, we can save some memory
         Ok(self.decrypted.get_or_init(|| decrypted))
     }
