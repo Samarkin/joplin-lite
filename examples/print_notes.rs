@@ -62,7 +62,8 @@ async fn main() -> Result<(), JoplinError> {
 
     let mut args = env::args_os();
     let Some(path) = args.nth(1) else {
-        return Err(JoplinError::Usage);
+        eprintln!("Usage: print_notes <path>");
+        std::process::exit(2);
     };
 
     let db = JoplinDatabase::from_path_with_password(&path, ConsolePasswordProvider::new())?;

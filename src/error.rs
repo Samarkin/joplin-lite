@@ -6,7 +6,6 @@ pub enum JoplinError {
     Decode(String),
     Encryption(String),
     Password(String),
-    Usage, // TODO: Does not belong in the lib
 }
 
 impl Error for JoplinError {}
@@ -18,7 +17,6 @@ impl Display for JoplinError {
             Self::Decode(err) => write!(f, "decode error: {}", err),
             Self::Encryption(err) => write!(f, "encryption error: {}", err),
             Self::Password(err) => write!(f, "password error: {}", err),
-            Self::Usage => write!(f, "usage: joplin-lite <path>"),
         }
     }
 }
