@@ -2,8 +2,8 @@ use joplin_lite::{JoplinDatabase, JoplinError, JoplinNotebook, JoplinPasswordPro
 use std::collections::HashMap;
 use std::env;
 
-fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
-    fn print_internal<P: JoplinPasswordProvider>(
+async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
+    async fn print_internal<P: JoplinPasswordProvider>(
         db: &JoplinDatabase<P>,
         notebook: &JoplinNotebook,
         prefix: &str,
@@ -11,11 +11,11 @@ fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         println!("{}{}:", prefix, notebook.get_title());
         let next_prefix = format!("{}  ", prefix);
         for subnotebook in notebook.get_notebooks() {
-            print_internal(db, subnotebook, &next_prefix);
+            Box::pin(print_internal(db, subnotebook, &next_prefix)).await;
         }
         for note in notebook.get_notes() {
             let error;
-            let first_line = match note.get_contents(db) {
+            let first_line = match note.get_contents(db).await {
                 Ok(contents) => contents.lines().next().unwrap_or(""),
                 Err(e) => {
                     error = format!("decryption error: {e}");
@@ -26,7 +26,7 @@ fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         }
     }
     for notebook in db.get_notebooks() {
-        print_internal(db, notebook, "  ");
+        print_internal(db, notebook, "  ").await;
     }
 }
 
@@ -68,7 +68,7 @@ async fn main() -> Result<(), JoplinError> {
 
     let db = JoplinDatabase::from_path_with_password(&path, ConsolePasswordProvider::new())?;
     println!("Contents of {}:", path.to_string_lossy());
-    print(&db);
+    print(&db).await;
 
     Ok(())
 }

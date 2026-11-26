@@ -3,8 +3,8 @@ use crate::decoder::{DecodedMd, DecodedMdContents, DecodedMdType};
 use crate::encryption::{ENCRYPTION_METHOD_STRING_V1, EncryptedStringV1};
 use crate::error::JoplinError;
 use crate::password::JoplinPasswordProvider;
-use std::cell::OnceCell;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use tokio::sync::{Mutex, OnceCell};
 
 struct EncryptedData {
     key_id: String,
@@ -109,13 +109,9 @@ impl JoplinNote {
         }
     }
 
-    fn decrypt<P: JoplinPasswordProvider>(
-        db: &JoplinDatabase<P>,
-        data: &EncryptedData,
-    ) -> Result<String, JoplinError> {
-        let key = db.get_master_key(&data.key_id)?;
+    fn decrypt(cipher_text: &Vec<EncryptedStringV1>, key: &str) -> Result<String, JoplinError> {
         let mut bytes = Vec::new();
-        for cipher_text in &data.cipher_text {
+        for cipher_text in cipher_text {
             bytes.extend_from_slice(&cipher_text.decrypt(key.as_bytes())?);
         }
         String::from_utf16le(&bytes).map_err(|_| {
@@ -125,19 +121,33 @@ impl JoplinNote {
         })
     }
 
-    pub fn get_contents<P: JoplinPasswordProvider>(
+    pub fn try_get_contents(&self) -> Option<&str> {
+        self.decrypted.get().map(|d| d.as_str())
+    }
+
+    pub async fn get_contents<P: JoplinPasswordProvider>(
         &self,
         db: &JoplinDatabase<P>,
     ) -> Result<&str, JoplinError> {
-        let mut encrypted_guard = self.encrypted.lock().unwrap();
-        if let Some(s) = self.decrypted.get() {
-            return Ok(s);
-        }
-        // if decrypted is not set, encrypted must be
-        let encrypted = encrypted_guard.as_ref().unwrap();
-        let encrypted = Self::parse_encrypted(encrypted)?;
-        let decrypted = Self::decrypt(db, &encrypted)?;
-        *encrypted_guard = None; // encrypted data is not needed anymore, we can save some memory
-        Ok(self.decrypted.get_or_init(|| decrypted))
+        let s = self
+            .decrypted
+            .get_or_try_init(|| async {
+                let mut encrypted_guard = self.encrypted.lock().await;
+                let encrypted = encrypted_guard
+                    .as_deref()
+                    .expect("encrypted data must be set until decrypted");
+                let encrypted = Self::parse_encrypted(encrypted)?;
+                let cipher_text = encrypted.cipher_text;
+                let key = db.get_master_key(&encrypted.key_id)?;
+                let decrypted =
+                    tokio::task::spawn_blocking(move || Self::decrypt(&cipher_text, &key))
+                        .await
+                        .unwrap()?;
+                *encrypted_guard = None; // release memory
+                Result::<String, JoplinError>::Ok(decrypted)
+            })
+            .await?;
+
+        Ok(s)
     }
 }
