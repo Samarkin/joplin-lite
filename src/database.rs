@@ -11,8 +11,10 @@ pub use notebook::JoplinNotebook;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
+use std::num::NonZeroUsize;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Semaphore;
 
 struct Cache {
     children: HashMap<Option<String>, Vec<DecodedMd>>,
@@ -39,6 +41,7 @@ pub struct JoplinDatabase<P: JoplinPasswordProvider = JoplinEnvPasswordProvider>
     master_keys: HashMap<String, JoplinMasterKey>,
     notebooks: Vec<JoplinNotebook>,
     password_provider: Mutex<P>,
+    decryption_permits: Arc<Semaphore>,
 }
 
 impl JoplinDatabase<JoplinEnvPasswordProvider> {
@@ -102,10 +105,12 @@ impl<PasswordProvider: JoplinPasswordProvider> JoplinDatabase<PasswordProvider> 
             .iter()
             .flat_map(|d| JoplinNotebook::from_md(d, &cache))
             .collect();
+        let thread_count = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
         Ok(JoplinDatabase {
             master_keys,
             notebooks,
             password_provider: Mutex::new(password_provider),
+            decryption_permits: Arc::new(Semaphore::new(thread_count)),
         })
     }
 

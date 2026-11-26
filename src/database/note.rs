@@ -139,10 +139,16 @@ impl JoplinNote {
                 let encrypted = Self::parse_encrypted(encrypted)?;
                 let cipher_text = encrypted.cipher_text;
                 let key = db.get_master_key(&encrypted.key_id)?;
-                let decrypted =
-                    tokio::task::spawn_blocking(move || Self::decrypt(&cipher_text, &key))
-                        .await
-                        .unwrap()?;
+                let permit = Arc::clone(&db.decryption_permits)
+                    .acquire_owned()
+                    .await
+                    .expect("semaphore stays open during the database lifetime");
+                let decrypted = tokio::task::spawn_blocking(move || {
+                    let _permit = permit; // transfer ownership
+                    Self::decrypt(&cipher_text, &key)
+                })
+                .await
+                .unwrap()?;
                 *encrypted_guard = None; // release memory
                 Result::<String, JoplinError>::Ok(decrypted)
             })

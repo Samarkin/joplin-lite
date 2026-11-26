@@ -13,9 +13,14 @@ async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         for subnotebook in notebook.get_notebooks() {
             Box::pin(print_internal(db, subnotebook, &next_prefix)).await;
         }
-        for note in notebook.get_notes() {
+        let futures: Vec<_> = notebook
+            .get_notes()
+            .iter()
+            .map(|note| note.get_contents(db))
+            .collect();
+        for result in futures::future::join_all(futures).await {
             let error;
-            let first_line = match note.get_contents(db).await {
+            let first_line = match result {
                 Ok(contents) => contents.lines().next().unwrap_or(""),
                 Err(e) => {
                     error = format!("decryption error: {e}");
