@@ -138,7 +138,7 @@ impl JoplinNote {
                     .expect("encrypted data must be set until decrypted");
                 let encrypted = Self::parse_encrypted(encrypted)?;
                 let cipher_text = encrypted.cipher_text;
-                let key = db.get_master_key(&encrypted.key_id)?;
+                let key = db.get_master_key(&encrypted.key_id).await?;
                 let permit = Arc::clone(&db.decryption_permits)
                     .acquire_owned()
                     .await

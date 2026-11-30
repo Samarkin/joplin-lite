@@ -13,7 +13,8 @@ use std::ffi::OsStr;
 use std::fs;
 use std::num::NonZeroUsize;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::sync::Semaphore;
 
 struct Cache {
@@ -85,8 +86,9 @@ impl<PasswordProvider: JoplinPasswordProvider> JoplinDatabase<PasswordProvider> 
                     Ok(decoded_info) => {
                         info!("Loaded {} master key(s)", decoded_info.master_keys.len());
                         for decoded_key in decoded_info.master_keys {
-                            let key = JoplinMasterKey::from_decoded(&decoded_key)?;
-                            master_keys.insert(decoded_key.id, key);
+                            let id = decoded_key.id.clone();
+                            let key = JoplinMasterKey::from_decoded(decoded_key);
+                            master_keys.insert(id, key);
                         }
                     }
                     Err(err) => {
@@ -114,12 +116,11 @@ impl<PasswordProvider: JoplinPasswordProvider> JoplinDatabase<PasswordProvider> 
         })
     }
 
-    fn get_master_key(&self, key_id: &str) -> Result<String, JoplinError> {
+    async fn get_master_key(&self, key_id: &str) -> Result<String, JoplinError> {
         let key = self.master_keys.get(key_id).ok_or_else(|| {
             JoplinError::Encryption(String::from("required master key not found"))
         })?;
-        let mut password_provider = self.password_provider.lock().unwrap();
-        key.get_key(&mut *password_provider)
+        key.get_key(&self).await
     }
 
     pub fn get_notebooks(&self) -> &Vec<JoplinNotebook> {

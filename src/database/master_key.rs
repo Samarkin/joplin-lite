@@ -1,12 +1,17 @@
+use super::JoplinDatabase;
 use crate::decoder::DecodedMasterKey;
 use crate::encryption::{ENCRYPTION_METHOD_KEY_V1, EncryptedKeyV1};
 use crate::error::JoplinError;
 use crate::password::JoplinPasswordProvider;
 use std::fmt::Write;
-use std::sync::Mutex;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 
 enum KeyContents {
-    EncryptedV1(EncryptedKeyV1),
+    Encrypted {
+        encryption_method: u32,
+        content: String,
+    },
     Decrypted(String),
 }
 
@@ -16,37 +21,51 @@ pub struct JoplinMasterKey {
 }
 
 impl JoplinMasterKey {
-    pub fn from_decoded(d: &DecodedMasterKey) -> Result<JoplinMasterKey, JoplinError> {
-        if d.encryption_method == ENCRYPTION_METHOD_KEY_V1 {
-            Ok(JoplinMasterKey {
-                id: d.id.clone(),
-                contents: Mutex::new(KeyContents::EncryptedV1(EncryptedKeyV1::from_json(
-                    &d.content,
-                )?)),
-            })
-        } else {
-            Err(JoplinError::Encryption(format!(
-                "unsupported encryption type {}",
-                d.encryption_method
-            )))
+    pub fn from_decoded(d: DecodedMasterKey) -> JoplinMasterKey {
+        JoplinMasterKey {
+            id: d.id,
+            contents: Mutex::new(KeyContents::Encrypted {
+                encryption_method: d.encryption_method,
+                content: d.content,
+            }),
         }
     }
 
-    pub fn get_key<P: JoplinPasswordProvider>(
+    pub async fn get_key<P: JoplinPasswordProvider>(
         &self,
-        password_provider: &mut P,
+        db: &JoplinDatabase<P>,
     ) -> Result<String, JoplinError> {
-        let mut contents = self.contents.lock().unwrap();
+        let mut contents = self.contents.lock().await;
         match &*contents {
-            KeyContents::EncryptedV1(key) => {
-                let password = password_provider.get_password(&self.id)?;
-                let decrypted = key.decrypt(password.as_bytes())?;
-                let mut decoded = String::with_capacity(decrypted.len() * 2);
-                for byte in decrypted {
-                    write!(decoded, "{byte:02x}").unwrap();
+            KeyContents::Encrypted {
+                encryption_method,
+                content,
+            } => {
+                if *encryption_method == ENCRYPTION_METHOD_KEY_V1 {
+                    let key = EncryptedKeyV1::from_json(content)?;
+                    let password = db.password_provider.lock().await.get_password(&self.id)?;
+                    let permit = Arc::clone(&db.decryption_permits)
+                        .acquire_owned()
+                        .await
+                        .expect("semaphore stays open during the database lifetime");
+                    let decrypted = tokio::task::spawn_blocking(move || {
+                        let _permit = permit; // transfer ownership
+                        key.decrypt(password.as_bytes())
+                    })
+                    .await
+                    .unwrap()?;
+                    let mut decoded = String::with_capacity(decrypted.len() * 2);
+                    for byte in decrypted {
+                        write!(decoded, "{byte:02x}").unwrap();
+                    }
+                    *contents = KeyContents::Decrypted(decoded.clone());
+                    Ok(decoded)
+                } else {
+                    Err(JoplinError::Encryption(format!(
+                        "unsupported encryption type {}",
+                        encryption_method
+                    )))
                 }
-                *contents = KeyContents::Decrypted(decoded.clone());
-                Ok(decoded)
             }
             KeyContents::Decrypted(d) => Ok(d.clone()),
         }
