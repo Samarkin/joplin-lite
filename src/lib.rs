@@ -1,5 +1,6 @@
 mod database;
 mod decoder;
+mod encrypted_cell;
 mod encryption;
 mod error;
 mod password;

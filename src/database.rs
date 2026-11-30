@@ -4,6 +4,7 @@ mod notebook;
 
 use crate::JoplinError;
 use crate::decoder::{DecodedJson, DecodedMd};
+use crate::encryption::JedData;
 use crate::password::{JoplinEnvPasswordProvider, JoplinPasswordProvider};
 pub use master_key::JoplinMasterKey;
 pub use note::JoplinNote;
@@ -116,11 +117,36 @@ impl<PasswordProvider: JoplinPasswordProvider> JoplinDatabase<PasswordProvider> 
         })
     }
 
-    async fn get_master_key(&self, key_id: &str) -> Result<String, JoplinError> {
+    async fn get_master_key(&self, key_id: &str) -> Result<&str, JoplinError> {
         let key = self.master_keys.get(key_id).ok_or_else(|| {
             JoplinError::Encryption(String::from("required master key not found"))
         })?;
-        key.get_key(&self).await
+        key.get_key(self).await
+    }
+
+    /// Runs CPU-heavy decryption on a blocking thread, bounded by the decryption permits.
+    async fn run_decryption<T, F>(&self, decrypt: F) -> Result<T, JoplinError>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> Result<T, JoplinError> + Send + 'static,
+    {
+        let permit = Arc::clone(&self.decryption_permits)
+            .acquire_owned()
+            .await
+            .expect("semaphore stays open during the database lifetime");
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit; // hold the permit until decryption finishes
+            decrypt()
+        })
+        .await
+        .unwrap()
+    }
+
+    /// Decrypts an item's `JED`-encoded cipher text using the master key it references.
+    async fn decrypt_item(&self, data: &str) -> Result<String, JoplinError> {
+        let jed = JedData::parse(data)?;
+        let key = self.get_master_key(jed.key_id()).await?.to_owned();
+        self.run_decryption(move || jed.decrypt(&key)).await
     }
 
     pub fn get_notebooks(&self) -> &Vec<JoplinNotebook> {

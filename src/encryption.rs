@@ -1,7 +1,9 @@
 mod generic;
+mod jed;
 
 use aes_gcm::Aes256Gcm;
 use generic::EncryptedData;
+pub use jed::JedData;
 use sha2::Sha512;
 
 pub type EncryptedKeyV1 = EncryptedData<Aes256Gcm, Sha512, 220000>;
