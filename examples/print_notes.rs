@@ -8,7 +8,15 @@ async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         notebook: &JoplinNotebook,
         prefix: &str,
     ) {
-        println!("{}{}:", prefix, notebook.get_title());
+        let error;
+        let title = match notebook.get_title(db).await {
+            Ok(title) => title,
+            Err(e) => {
+                error = format!("decryption error: {e}");
+                &error
+            }
+        };
+        println!("{}{}:", prefix, title);
         let next_prefix = format!("{}  ", prefix);
         for subnotebook in notebook.get_notebooks() {
             Box::pin(print_internal(db, subnotebook, &next_prefix)).await;

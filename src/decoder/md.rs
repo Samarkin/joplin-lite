@@ -22,6 +22,7 @@ pub struct DecodedMd {
     pub id: String,
     pub parent_id: Option<String>,
     pub deleted_time: Option<NonZeroU64>,
+    pub order: u64,
 }
 
 impl DecodedMd {
@@ -41,6 +42,7 @@ impl DecodedMd {
         let mut encryption_applied = false;
         let mut encryption_cipher_text = None;
         let mut deleted_time = None;
+        let mut order = None;
 
         while let Some(line) = it.next() {
             if line.is_empty() {
@@ -91,15 +93,11 @@ impl DecodedMd {
                     encryption_cipher_text = Some(value.to_string());
                 }
             } else if key == "deleted_time" {
-                match u64::from_str(value) {
-                    Ok(time) => deleted_time = NonZeroU64::new(time),
-                    Err(e) => {
-                        return Err(JoplinError::Decode(format!(
-                            "failed to parse deleted time: {}",
-                            e
-                        )));
-                    }
-                }
+                deleted_time = NonZeroU64::new(u64::from_str(value).map_err(|e| {
+                    JoplinError::Decode(format!("failed to parse deleted time: {}", e))
+                })?);
+            } else if key == "order" {
+                order = u64::from_str(value).ok();
             } else {
                 warn!("Unsupported property: {}", key);
             }
@@ -135,6 +133,7 @@ impl DecodedMd {
             parent_id,
             tp,
             deleted_time,
+            order: order.unwrap_or_default(),
         })
     }
 }
