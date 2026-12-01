@@ -52,38 +52,39 @@ impl JoplinNotebook {
         self.contents.try_get().map(|c| c.title.as_ref())
     }
 
+    fn get_contents(decrypted: &str) -> Result<Contents, JoplinError> {
+        let lines = decrypted.lines();
+        let mut title = None;
+        let mut order = 0u64;
+
+        for line in lines {
+            if title.is_none() {
+                title = Some(String::from(line));
+                continue;
+            } else if line.is_empty() {
+                continue;
+            }
+            let Some(idx) = line.find(":") else {
+                return Err(JoplinError::Decode(String::from("invalid property format")));
+            };
+            let key = line[..idx].trim();
+            let value = line[idx + 1..].trim();
+            if key == "order" {
+                order = u64::from_str(value).unwrap_or_default();
+            }
+        }
+        Ok(Contents {
+            title: title.unwrap_or_default(),
+            order,
+        })
+    }
+
     pub async fn get_title<P: JoplinPasswordProvider>(
         &self,
         db: &JoplinDatabase<P>,
     ) -> Result<&str, JoplinError> {
         self.contents
-            .get_or_decrypt(async |data| {
-                let decrypted = db.decrypt_item(data).await?;
-                let lines = decrypted.lines();
-                let mut title = None;
-                let mut order = 0u64;
-
-                for line in lines {
-                    if title.is_none() {
-                        title = Some(String::from(line));
-                        continue;
-                    } else if line.is_empty() {
-                        continue;
-                    }
-                    let Some(idx) = line.find(":") else {
-                        return Err(JoplinError::Decode(String::from("invalid property format")));
-                    };
-                    let key = line[..idx].trim();
-                    let value = line[idx + 1..].trim();
-                    if key == "order" {
-                        order = u64::from_str(value).unwrap_or_default();
-                    }
-                }
-                Ok(Contents {
-                    title: title.unwrap_or_default(),
-                    order,
-                })
-            })
+            .get_or_decrypt(async |data| Self::get_contents(&db.decrypt_item(data).await?))
             .await
             .map(|c| c.title.as_ref())
     }

@@ -24,7 +24,7 @@ async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         let futures: Vec<_> = notebook
             .get_notes()
             .iter()
-            .map(|note| note.get_contents(db))
+            .map(|note| note.get_body(db))
             .collect();
         for result in futures::future::join_all(futures).await {
             let error;
