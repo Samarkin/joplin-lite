@@ -1,7 +1,7 @@
 use super::JoplinDatabase;
 use crate::database::Cache;
 use crate::database::note::JoplinNote;
-use crate::decoder::{DecodedMd, DecodedMdContents, DecodedMdType};
+use crate::decoder::{DecodedMd, DecodedMdContents, DecodedMdType, DeserializedItem};
 use crate::encrypted_cell::EncryptedCell;
 use crate::{JoplinError, JoplinPasswordProvider};
 use std::sync::Arc;
@@ -30,8 +30,10 @@ impl JoplinNotebook {
                 }
             }
             let contents = match &d.contents {
-                DecodedMdContents::Unencrypted(s) => {
-                    EncryptedCell::decrypted(Contents { title: s.clone() })
+                DecodedMdContents::Unencrypted { title, .. } => {
+                    EncryptedCell::decrypted(Contents {
+                        title: title.clone(),
+                    })
                 }
                 DecodedMdContents::Encrypted(s) => EncryptedCell::encrypted(s.clone()),
             };
@@ -50,24 +52,9 @@ impl JoplinNotebook {
     }
 
     fn get_contents(decrypted: &str) -> Result<Contents, JoplinError> {
-        let lines = decrypted.lines();
-        let mut title = None;
-
-        for line in lines {
-            if title.is_none() {
-                title = Some(String::from(line));
-                continue;
-            } else if line.is_empty() {
-                continue;
-            }
-            let Some(idx) = line.find(":") else {
-                return Err(JoplinError::Decode(String::from("invalid property format")));
-            };
-            // TODO: Parse more properties
-            let _ = idx;
-        }
+        let item = DeserializedItem::from_serialized(decrypted)?;
         Ok(Contents {
-            title: title.unwrap_or_default(),
+            title: item.title.to_string(),
         })
     }
 

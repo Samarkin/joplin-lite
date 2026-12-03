@@ -37,7 +37,7 @@ async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         for note in notes {
             let error;
             let first_line = match note {
-                Ok(contents) => contents.get_body().lines().next().unwrap_or(""),
+                Ok(contents) => contents.get_title(),
                 Err(e) => {
                     error = format!("decryption error: {e}");
                     &error
