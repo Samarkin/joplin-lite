@@ -4,12 +4,10 @@ use crate::database::note::JoplinNote;
 use crate::decoder::{DecodedMd, DecodedMdContents, DecodedMdType};
 use crate::encrypted_cell::EncryptedCell;
 use crate::{JoplinError, JoplinPasswordProvider};
-use std::str::FromStr;
 use std::sync::Arc;
 
 struct Contents {
     title: String,
-    order: u64,
 }
 
 pub struct JoplinNotebook {
@@ -32,10 +30,9 @@ impl JoplinNotebook {
                 }
             }
             let contents = match &d.contents {
-                DecodedMdContents::Unencrypted(s) => EncryptedCell::decrypted(Contents {
-                    title: s.clone(),
-                    order: d.order,
-                }),
+                DecodedMdContents::Unencrypted(s) => {
+                    EncryptedCell::decrypted(Contents { title: s.clone() })
+                }
                 DecodedMdContents::Encrypted(s) => EncryptedCell::encrypted(s.clone()),
             };
             Some(JoplinNotebook {
@@ -55,7 +52,6 @@ impl JoplinNotebook {
     fn get_contents(decrypted: &str) -> Result<Contents, JoplinError> {
         let lines = decrypted.lines();
         let mut title = None;
-        let mut order = 0u64;
 
         for line in lines {
             if title.is_none() {
@@ -67,15 +63,11 @@ impl JoplinNotebook {
             let Some(idx) = line.find(":") else {
                 return Err(JoplinError::Decode(String::from("invalid property format")));
             };
-            let key = line[..idx].trim();
-            let value = line[idx + 1..].trim();
-            if key == "order" {
-                order = u64::from_str(value).unwrap_or_default();
-            }
+            // TODO: Parse more properties
+            let _ = idx;
         }
         Ok(Contents {
             title: title.unwrap_or_default(),
-            order,
         })
     }
 

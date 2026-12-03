@@ -22,7 +22,7 @@ pub struct DecodedMd {
     pub id: String,
     pub parent_id: Option<String>,
     pub deleted_time: Option<NonZeroU64>,
-    pub order: u64,
+    pub order: f64,
 }
 
 impl DecodedMd {
@@ -97,7 +97,7 @@ impl DecodedMd {
                     JoplinError::Decode(format!("failed to parse deleted time: {}", e))
                 })?);
             } else if key == "order" {
-                order = u64::from_str(value).ok();
+                order = f64::from_str(value).ok();
             } else {
                 warn!("Unsupported property: {}", key);
             }

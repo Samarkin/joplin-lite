@@ -1,4 +1,5 @@
 use joplin_lite::{JoplinDatabase, JoplinError, JoplinNotebook, JoplinPasswordProvider};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::env;
 
@@ -24,12 +25,19 @@ async fn print<P: JoplinPasswordProvider>(db: &JoplinDatabase<P>) {
         let futures: Vec<_> = notebook
             .get_notes()
             .iter()
-            .map(|note| note.get_body(db))
+            .map(|note| note.get_contents(db))
             .collect();
-        for result in futures::future::join_all(futures).await {
+        let mut notes = futures::future::join_all(futures).await;
+        notes.sort_by(|a, b| match (a, b) {
+            (Err(_), Err(_)) => Ordering::Equal,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Ok(x), Ok(y)) => y.get_order().total_cmp(&x.get_order()),
+        });
+        for note in notes {
             let error;
-            let first_line = match result {
-                Ok(contents) => contents.lines().next().unwrap_or(""),
+            let first_line = match note {
+                Ok(contents) => contents.get_body().lines().next().unwrap_or(""),
                 Err(e) => {
                     error = format!("decryption error: {e}");
                     &error
